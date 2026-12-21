@@ -1,0 +1,48 @@
+name: Compilar VozLocal para Windows
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: vozlocal-windows-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  portable:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          architecture: x64
+      - name: Crear entorno e instalar modelos
+        shell: cmd
+        run: call instalar.bat --ci
+      - name: Pruebas unitarias e integración con modelos locales
+        shell: cmd
+        run: call probar.bat --ci
+      - name: Compilar ejecutable
+        shell: cmd
+        run: call compilar.bat --ci
+      - name: Probar ejecutable compilado con los modelos locales
+        shell: pwsh
+        env:
+          HF_HUB_OFFLINE: '1'
+          TRANSFORMERS_OFFLINE: '1'
+        run: |
+          $p = Start-Process -FilePath (Resolve-Path 'dist/VozLocal/VozLocal.exe') -ArgumentList '--smoke-test' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "La prueba del ejecutable devolvió $($p.ExitCode)" }
+      - name: Empaquetar versión portable
+        if: github.event_name == 'workflow_dispatch' 
+        shell: pwsh
+        run: Compress-Archive -Path dist/VozLocal -DestinationPath VozLocal-Windows-x64.zip
+      - name: Publicar artefacto descargable de la ejecución
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: VozLocal-Windows-x64
+          path: VozLocal-Windows-x64.zip
+          retention-days: 14

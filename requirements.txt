@@ -1,0 +1,9 @@
+PySide6==6.8.3
+faster-whisper==1.2.1
+piper-tts==1.9.2
+sounddevice==0.5.2
+huggingface-hub>=0.31,<2
+httpx[socks]>=0.27,<1
+
+# PyAV 19 removed the metadata_errors argument used by Faster-Whisper 1.2.1.
+av==15.1.0
