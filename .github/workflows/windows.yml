@@ -35,14 +35,11 @@ jobs:
         run: |
           $p = Start-Process -FilePath (Resolve-Path 'dist/VozLocal/VozLocal.exe') -ArgumentList '--smoke-test' -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "La prueba del ejecutable devolvió $($p.ExitCode)" }
-      - name: Empaquetar versión portable
-        if: github.event_name == 'workflow_dispatch' 
-        shell: pwsh
-        run: Compress-Archive -Path dist/VozLocal -DestinationPath VozLocal-Windows-x64.zip
-      - name: Publicar artefacto descargable de la ejecución
-        if: github.event_name == 'workflow_dispatch'
+      - name: Publicar versión portable verificada
         uses: actions/upload-artifact@v4
         with:
           name: VozLocal-Windows-x64
-          path: VozLocal-Windows-x64.zip
+          path: dist/VozLocal/
+          if-no-files-found: error
+          include-hidden-files: true
           retention-days: 14
