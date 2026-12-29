@@ -1,0 +1,68 @@
+name: Compilar VozLocal Android
+on:
+  push:
+    branches: [android-mvp]
+    paths: ['android/**', '.github/workflows/android.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: vozlocal-android-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: Preparar SDK
+        run: sdkmanager 'platforms;android-34' 'build-tools;34.0.0'
+      - name: Preparar modelos para inferencia sin conexión
+        run: bash scripts/prepare_models.sh
+      - name: Ejecutar pruebas unitarias y compilar APK
+        run: gradle :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon --stacktrace
+      - name: Verificar firma, paquete y ausencia de permiso Internet
+        run: |
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose "$APK"
+          "$ANDROID_HOME/build-tools/34.0.0/aapt" dump badging "$APK"
+          if "$ANDROID_HOME/build-tools/34.0.0/aapt" dump permissions "$APK" | grep -q 'android.permission.INTERNET'; then
+            echo 'Error: la aplicación no debe declarar permiso de Internet'; exit 1
+          fi
+          mkdir -p entrega
+          cp "$APK" entrega/VozLocal-Android-prueba.apk
+          cp README.md entrega/LEEME.md
+          cp app/src/main/assets/models/tts/MODEL_CARD entrega/VOZ-MODEL_CARD.md
+          sha256sum entrega/VozLocal-Android-prueba.apk > entrega/SHA256.txt
+      - name: Entregar APK para instalar en el teléfono
+        uses: actions/upload-artifact@v4
+        with:
+          name: VozLocal-Android-prueba
+          path: android/entrega/
+          retention-days: 14
+      - name: Permitir aceleración KVM del emulador
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Probar motores locales en un Android virtual
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          ram-size: 4096M
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          disable-animations: true
+          script: cd android && gradle :app:connectedDebugAndroidTest --no-daemon --stacktrace
